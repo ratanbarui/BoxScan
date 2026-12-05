@@ -1,0 +1,622 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport"
+content="width=device-width,initial-scale=1">
+
+<title>Stock Count Pro</title>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<style>
+
+*{
+margin:0;
+padding:0;
+box-sizing:border-box;
+font-family:Arial,sans-serif;
+}
+
+body{
+background:#f4f6f9;
+padding:15px;
+}
+
+.card{
+background:white;
+padding:15px;
+margin-bottom:15px;
+border-radius:15px;
+box-shadow:0 2px 8px rgba(0,0,0,.15);
+}
+
+h1{
+text-align:center;
+margin-bottom:15px;
+color:#1e3a8a;
+}
+
+input{
+
+width:100%;
+padding:14px;
+font-size:16px;
+border:2px solid #ddd;
+border-radius:10px;
+margin-bottom:10px;
+
+}
+
+input:focus{
+
+outline:none;
+border-color:#2563eb;
+
+}
+
+.stats{
+
+display:flex;
+justify-content:space-between;
+font-weight:bold;
+margin-top:10px;
+
+}
+
+.lastscan{
+
+background:#ecfeff;
+border-left:5px solid #06b6d4;
+padding:10px;
+margin-top:10px;
+
+}
+
+.buttons{
+
+display:grid;
+grid-template-columns:1fr 1fr;
+gap:10px;
+margin-top:10px;
+
+}
+
+button{
+
+padding:14px;
+border:none;
+border-radius:10px;
+font-weight:bold;
+font-size:15px;
+cursor:pointer;
+
+}
+
+.export{
+background:#16a34a;
+color:white;
+}
+
+.undo{
+background:#f59e0b;
+color:white;
+}
+
+.clear{
+background:#dc2626;
+color:white;
+}
+
+.newbox{
+background:#2563eb;
+color:white;
+}
+
+table{
+
+width:100%;
+border-collapse:collapse;
+
+}
+
+th{
+
+background:#2563eb;
+color:white;
+padding:10px;
+position:sticky;
+top:0;
+
+}
+
+td{
+
+padding:8px;
+border-bottom:1px solid #ddd;
+font-size:13px;
+
+}
+
+.deleteBtn{
+
+background:red;
+color:white;
+padding:6px;
+border:none;
+border-radius:5px;
+
+}
+
+.duplicate{
+
+background:#fff7ed;
+
+}
+
+.table-wrap{
+
+max-height:500px;
+overflow:auto;
+
+}
+
+</style>
+
+</head>
+
+<body>
+
+<div class="card">
+
+<h1>Stock Count Pro</h1>
+
+<input
+id="boxName"
+placeholder="Enter Box Name">
+
+<input
+id="barcode"
+placeholder="Scan Barcode Here"
+autocomplete="off">
+
+<input
+id="search"
+placeholder="Search Barcode">
+
+<div class="stats">
+
+<div>
+Total:
+<span id="total">0</span>
+</div>
+
+<div>
+Current Box:
+<span id="currentBox">-</span>
+</div>
+
+</div>
+
+<div
+class="lastscan"
+id="lastScan">
+
+Last Scan: None
+
+</div>
+
+<div class="buttons">
+
+<button
+class="export"
+onclick="exportExcel()">
+
+Export Excel
+
+</button>
+
+<button
+class="undo"
+onclick="undoScan()">
+
+Undo Last
+
+</button>
+
+<button
+class="newbox"
+onclick="startNewBox()">
+
+New Box
+
+</button>
+
+<button
+class="clear"
+onclick="clearAll()">
+
+Clear All
+
+</button>
+
+</div>
+
+</div>
+
+<div class="card">
+
+<div class="table-wrap">
+
+<table>
+
+<thead>
+
+<tr>
+
+<th>#</th>
+<th>Box</th>
+<th>Barcode</th>
+<th>Time</th>
+<th>Delete</th>
+
+</tr>
+
+</thead>
+
+<tbody id="tableBody">
+
+</tbody>
+
+</table>
+
+</div>
+
+</div>
+
+<script>
+
+let scans=[];
+
+const barcodeInput =
+document.getElementById('barcode');
+
+const boxInput =
+document.getElementById('boxName');
+
+const searchInput =
+document.getElementById('search');
+
+function cleanBarcode(code){
+
+return code
+.replace(/^\]C1/,'')
+.replace(/^\]E0/,'')
+.replace(/^\]d2/,'')
+.trim();
+
+}
+
+function save(){
+
+localStorage.setItem(
+'stockData',
+JSON.stringify(scans)
+);
+
+}
+
+function load(){
+
+let saved =
+localStorage.getItem('stockData');
+
+if(saved){
+
+scans =
+JSON.parse(saved);
+
+render();
+
+}
+
+}
+
+function render(filter=''){
+
+let table =
+document.getElementById('tableBody');
+
+table.innerHTML='';
+
+let filtered =
+scans.filter(x =>
+x.barcode
+.toLowerCase()
+.includes(filter.toLowerCase())
+);
+
+filtered.forEach((item,index)=>{
+
+let duplicate =
+scans.filter(
+s=>s.barcode===item.barcode
+).length > 1;
+
+table.innerHTML += `
+
+<tr class="${duplicate?'duplicate':''}">
+
+<td>${scans.length-index}</td>
+
+<td>${item.box}</td>
+
+<td>${item.barcode}</td>
+
+<td>${item.time}</td>
+
+<td>
+
+<button
+class="deleteBtn"
+onclick="deleteRow(${scans.indexOf(item)})">
+
+X
+
+</button>
+
+</td>
+
+</tr>
+
+`;
+
+});
+
+document.getElementById('total')
+.innerText =
+scans.length;
+
+save();
+
+}
+
+function addScan(){
+
+let box =
+boxInput.value.trim();
+
+if(box===''){
+
+alert(
+'Please Enter Box Name'
+);
+
+boxInput.focus();
+
+return;
+
+}
+
+let barcode =
+cleanBarcode(
+barcodeInput.value
+);
+
+if(barcode==='') return;
+
+let now =
+new Date()
+.toLocaleString();
+
+scans.unshift({
+
+box,
+barcode,
+time:now
+
+});
+
+document
+.getElementById('lastScan')
+.innerHTML =
+'Last Scan : <b>' +
+barcode +
+'</b>';
+
+document
+.getElementById('currentBox')
+.innerText =
+box;
+
+barcodeInput.value='';
+
+render();
+
+setTimeout(()=>{
+
+barcodeInput.focus();
+
+},50);
+
+}
+
+barcodeInput
+.addEventListener(
+'keydown',
+function(e){
+
+if(e.key==='Enter'){
+
+e.preventDefault();
+
+addScan();
+
+}
+
+}
+);
+
+boxInput
+.addEventListener(
+'keydown',
+function(e){
+
+if(e.key==='Enter'){
+
+e.preventDefault();
+
+barcodeInput.focus();
+
+}
+
+}
+);
+
+searchInput
+.addEventListener(
+'input',
+function(){
+
+render(this.value);
+
+}
+);
+
+function deleteRow(index){
+
+if(confirm(
+'Delete this scan?'
+)){
+
+scans.splice(index,1);
+
+render();
+
+}
+
+}
+
+function undoScan(){
+
+if(scans.length===0)
+return;
+
+scans.shift();
+
+render();
+
+}
+
+function startNewBox(){
+
+let name =
+prompt(
+'Enter New Box Name'
+);
+
+if(name){
+
+boxInput.value =
+name;
+
+barcodeInput.focus();
+
+}
+
+}
+
+function clearAll(){
+
+if(
+confirm(
+'Delete entire count?'
+)
+){
+
+scans=[];
+
+render();
+
+}
+
+}
+
+function exportExcel(){
+
+if(scans.length===0){
+
+alert('No Data');
+
+return;
+
+}
+
+let box =
+boxInput.value
+.trim()
+.replace(/[\\/:*?"<>|]/g,'');
+
+if(box===''){
+
+box='Stock';
+
+}
+
+let ws =
+XLSX.utils.json_to_sheet(scans);
+
+let wb =
+XLSX.utils.book_new();
+
+XLSX.utils.book_append_sheet(
+wb,
+ws,
+box
+);
+
+let now =
+new Date();
+
+let filename =
+
+box +
+"_StockCount_" +
+now.getDate() +
+"_" +
+(now.getMonth()+1) +
+"_" +
+now.getFullYear() +
+".xlsx";
+
+XLSX.writeFile(
+wb,
+filename
+);
+
+}
+
+load();
+
+window.onload=()=>{
+
+if(boxInput.value===''){
+
+boxInput.focus();
+
+}else{
+
+barcodeInput.focus();
+
+}
+
+};
+
+</script>
+
+</body>
+
+</html>
